@@ -9,9 +9,10 @@ const tests = atom({ plugin: 'vigie', key: 'tests' } as const, null)
 const replie = atom({ plugin: 'vigie', key: 'replie' } as const, false)
 
 // Vert < 70, orange 70-90, rouge > 90 (comme statusline.js).
-const couleur = (p: number) => (p > 90 ? 'red' : p >= 70 ? 'yellow' : 'green')
+// Clés du thème plutôt que 'yellow' : le jaune brut est illisible sur fond clair.
+const couleur = (p: number) => (p > 90 ? 'error' : p >= 70 ? 'warning' : 'success')
 // Le Svg est dessiné en image : pas de variables CSS, des couleurs fixes.
-const HEX = { green: '#1D9E75', yellow: '#BA7517', red: '#E24B4A' } as const
+const HEX = { success: '#1D9E75', warning: '#BA7517', error: '#E24B4A' } as const
 const GRIS = '#88878066'
 
 const lire = (u: Pick<SessionUsage, 'context' | 'rateLimits' | 'promptCache'> & { startedAt?: number }): Mesure => {
