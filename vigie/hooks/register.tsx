@@ -125,6 +125,16 @@ export const register: Register = on => {
     return r
   })
 
+  // Après un /compact l'app ne redemande plus la bande : on remesure et on force le redessin.
+  on('session.compact', async ($, e, next) => {
+    const r = await next(e)
+    void noter($, `session.compact ${e.trigger}`)
+    const m = await mesurer($)
+    await update($, mesure, av => ({ ...m, debut: av?.debut ?? m.debut }))
+    $.ui.invalidate('ui.render')
+    return r
+  })
+
   on('session.end', async ($, e, next) => {
     dessinee = false
     await noter($, `session.end ${e.reason}`)

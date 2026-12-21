@@ -100,6 +100,22 @@ test('la bande reste visible sans état, comme après un /clear', async ($, on) 
   await ui.unmount()
 })
 
+test('la bande revient avec la nouvelle mesure après un /compact', async ($, on) => {
+  let usage: typeof USAGE = USAGE
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  on('session.usage', () => ({ value: usage }))
+  mock.clock(on)
+  on('session.cwd', () => ({ value: 'C:\\repos\\mon-projet' }))
+  on('session.compact', (_: unknown, e: { messages: unknown[] }) => ({ messages: e.messages }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  usage = { ...USAGE, context: { ...USAGE.context, percent: 5, tokens: 10_000 } }
+  await $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'résumé', toolUses: [] }] } as any)
+  const ui = await $.ui.mount({ ...BANDE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /contexte/ }))?.text).toContain('5%')
+  expect(await ui.find({ type: 'Text', text: 'mon-projet' })).toBeTruthy()
+  await ui.unmount()
+})
+
 test('un nom de projet trop long est coupé', async ($, on) => {
   on('session.usage', () => ({ value: USAGE }))
   mock.clock(on)
