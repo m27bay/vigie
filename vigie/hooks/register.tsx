@@ -153,11 +153,13 @@ const MASCOTTE = `<svg xmlns="http://www.w3.org/2000/svg" width="56" height="40"
 
 // Journal de diagnostic (« /clear fait disparaître la bande ») : les 40 derniers faits, gardés entre sessions.
 let dessinee = false
-const noter = ($: EngineInterface, fait: string) =>
-  $.store
-    .get('journal')
-    .then(j => $.store.set('journal', [...((j as string[] | undefined) ?? []), `${new Date().toISOString()} ${fait}`].slice(-40)))
-    .catch(() => {})
+const noter = async ($: EngineInterface, fait: string) => {
+  try {
+    const id = (await $.session.id()).slice(0, 8)
+    const j = ((await $.store.get('journal')) as string[] | undefined) ?? []
+    await $.store.set('journal', [...j, `${new Date().toISOString()} ${id} ${fait}`].slice(-40))
+  } catch {}
+}
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -167,6 +169,8 @@ export const register: Register = on => {
     const tic = async () => {
       const m = await mesurer($)
       await update($, mesure, () => m)
+      // Une compaction n'est pas toujours signalée au plugin : la bande revient au prochain tic.
+      $.ui.invalidate('ui.render')
     }
     await tic()
     $.clock.every(30_000, tic)
@@ -177,6 +181,7 @@ export const register: Register = on => {
   // Après un /compact l'app ne redemande plus la bande : on remesure et on force le redessin.
   on('session.compact', async ($, e, next) => {
     const r = await next(e)
+    dessinee = false // pour noter le redessin qui suit
     void noter($, `session.compact ${e.trigger}`)
     const m = await mesurer($)
     await update($, mesure, av => ({ ...m, debut: av?.debut ?? m.debut }))

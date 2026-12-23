@@ -156,6 +156,18 @@ test('la bande revient avec la nouvelle mesure après un /compact', async ($, on
   await ui.unmount()
 })
 
+test('chaque mesure force le redessin, même sans signal de compaction', async ($, on) => {
+  let redessins = 0
+  on('ui.invalidate', (_: unknown, e: unknown, next: (e: unknown) => unknown) => {
+    redessins++
+    return next(e)
+  })
+  const horloge = await demarrer($, on)
+  const avant = redessins
+  await horloge.advance(30_000)
+  expect(redessins).toBe(avant + 1)
+})
+
 test('un nom de projet trop long est coupé', async ($, on) => {
   on('session.usage', () => ({ value: USAGE }))
   mock.clock(on)
