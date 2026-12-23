@@ -260,8 +260,8 @@ const dessiner = async ($: EngineInterface, e: Bande, next: (e: Bande) => Promis
             <Text>{estReplie ? '▸' : '▾'}</Text>
           </Box>
         </Button>
-        {/* Largeur fixe hors terminal : 64 cases tiennent un nom de 15 et le reste du haut ; les barres s'y répartissent. */}
-        <Box flexDirection="column" marginLeft={1} {...(terminal ? {} : { width: 64 })}>
+        {/* Pas de largeur fixe : la carte suit son contenu, les barres passent à la ligne si la fenêtre est étroite. */}
+        <Box flexDirection="column" marginLeft={1}>
           {/* Un seul Text : le même espace autour de chaque point ; coupé plutôt que replié s'il déborde. */}
           <Text wrap="truncate-end">
             <Text bold>{projet}</Text>
@@ -269,7 +269,7 @@ const dessiner = async ($: EngineInterface, e: Bande, next: (e: Bande) => Promis
             {etat}
             <Text dimColor> · {session}</Text>
           </Text>
-          {estReplie ? null : <Box columnGap={3} flexWrap="wrap" justifyContent="space-between">{chiffres}</Box>}
+          {estReplie ? null : <Box columnGap={3} flexWrap="wrap">{chiffres}</Box>}
         </Box>
       </Box>
     )

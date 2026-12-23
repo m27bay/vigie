@@ -1,6 +1,6 @@
 {
   "name": "vigie",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Bande au-dessus du prompt : contexte, autocompact, quota 5h et 7j, tests",
   "author": { "name": "m27bay", "url": "https://github.com/m27bay" },
   "license": "MIT",
