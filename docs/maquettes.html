@@ -42,13 +42,13 @@
   .v { color: #1D9E75; } .o { color: #BA7517; } .r { color: #E24B4A; } .dim { color: var(--dim); }
   b { font-weight: 700; }
 
-  /* La carte du mod : Box mono, bordure arrondie estompée, paddingLeft 1, paddingRight 3, colonne de 64 cases. */
-  .carte { display: inline-flex; align-items: center; gap: 2ch; border: 1px solid var(--bord); border-radius: 10px;
+  /* La carte du mod : Box mono, bordure arrondie estompée, paddingLeft 1, paddingRight 3, à la largeur du contenu. */
+  .carte { display: inline-flex; width: max-content; align-items: center; gap: 2ch; border: 1px solid var(--bord); border-radius: 10px;
            padding: 8px 3ch 8px 1ch; font: 13px/1.45 var(--mono); white-space: nowrap; }
   .fleche { border: 1px solid var(--bord); border-radius: 6px; padding: 0 1ch; line-height: 22px; }
-  .col { margin-left: 1ch; width: 64ch; }
+  .col { margin-left: 1ch; min-width: 0; }
   .haut { overflow: hidden; text-overflow: ellipsis; }
-  .barres { display: flex; justify-content: space-between; column-gap: 3ch; flex-wrap: wrap; margin-top: 2px; }
+  .barres { display: flex; column-gap: 3ch; flex-wrap: wrap; margin-top: 2px; }
   .jauge { height: 6px; border-radius: 3px; background: #88878066; margin-top: 3px; overflow: hidden; }
   .jauge i { display: block; height: 100%; border-radius: 3px; }
 
@@ -58,7 +58,7 @@
 <body data-theme="les-deux">
 <header class="page">
   <h1>vigie — la bande dans chaque situation</h1>
-  <p>Dessinée d'après <code>vigie/hooks/register.tsx</code>, pas une capture. Bureau et VS Code : la carte, colonne fixe de 64 cases. Terminal : trois lignes, sans carte ni mascotte.</p>
+  <p>Dessinée d'après <code>vigie/hooks/register.tsx</code>, pas une capture. Bureau et VS Code : la carte, à la largeur de son contenu. Terminal : trois lignes, sans carte ni mascotte.</p>
   <div class="outils">
     <fieldset id="theme"><legend>Thème</legend>
       <label><input type="radio" name="theme" value="les-deux" checked> Les deux</label>
@@ -84,12 +84,12 @@
     ['Nom de dossier long', 'Dossier « un-nom-de-projet-vraiment-tres-long » : coupé à 15 cases.', { dossier: 'un-nom-de-projet-vraiment-tres-long' }],
     ['Nom long et tests pas lancés', 'Les deux cas ensemble.', { dossier: 'un-nom-de-projet-vraiment-tres-long', tests: null }],
     ['Racine du disque', 'Session ouverte dans C:\\ ou / : pas de nom de dossier, « Utilisation » le remplace.', { dossier: null }],
-    ['Ligne du haut trop longue', '✗ 12 ✓ 1270 et une session de 12h05 dépassent les 64 cases : la fin est coupée par « … » (le terminal, sans largeur fixe, l\'affiche en entier).', { tests: { total: 1282, echecs: 12 }, session: '12h05' }],
+    ['Ligne du haut trop longue', '✗ 12 ✓ 1270 et une session de 12h05 : la carte s\'élargit ; la fin n\'est coupée par « … » que si la fenêtre est trop étroite.', { tests: { total: 1282, echecs: 12 }, session: '12h05' }],
     ['Cache froid', 'Plus de 5 minutes sans échange : le cache de prompt a expiré.', { cache: null }],
     ['Durée de session inconnue', 'Mesure reçue sans heure de début : seul le cache est affiché.', { session: null }],
     ['Début de session', 'Aucun chiffre encore mesuré : pas de barres.', { tests: null, session: '0min', cache: null, vals: [] }],
     ['Seuils orange', 'Entre 70 et 90 % : orange.', { vals: [['contexte', 72, ''], ['autocompact', 85, ''], ['5h', 88, '1h40'], ['semaine', 74, '2j']] }],
-    ['Tout dans le rouge', 'Au-delà de 90 % ; l\'autocompact peut dépasser 100 % (la barre s\'arrête au bout). Les quatre libellés font 66 cases : la dernière barre passe à la ligne sur la carte.', { vals: [['contexte', 93, ''], ['autocompact', 104, ''], ['5h', 100, '12min'], ['semaine', 96, '1j']] }],
+    ['Tout dans le rouge', 'Au-delà de 90 % ; l\'autocompact peut dépasser 100 % (la barre s\'arrête au bout). La carte s\'élargit pour garder les quatre barres sur une ligne.', { vals: [['contexte', 93, ''], ['autocompact', 104, ''], ['5h', 100, '12min'], ['semaine', 96, '1j']] }],
     ['Sans quota (clé API)', 'Pas de fenêtres 5h ni semaine : contexte et autocompact seulement.', { vals: VALS.slice(0, 2) }],
     ['Auto-compaction coupée', 'Pas de seuil : la barre autocompact disparaît.', { vals: [VALS[0], VALS[2], VALS[3]] }],
     ['Clé API et auto-compaction coupée', 'Une seule barre.', { vals: [VALS[0]] }],
@@ -104,29 +104,25 @@
   const sessionTxt = s => [s.session != null ? `session ${s.session}` : null, s.cache ? `cache ${s.cache}` : 'cache froid'].filter(Boolean).join(' · ')
   const etat = t => (t === null ? '<span class="dim">tests pas lancés</span>'
     : `<span class="dim">tests </span>${t.echecs > 0 ? `<b class="r">✗ ${t.echecs} </b>` : ''}<b class="v">✓ ${t.total - t.echecs}</b>`)
-  const etatTxt = t => (t === null ? 'tests pas lancés' : `tests ${t.echecs > 0 ? `✗ ${t.echecs} ` : ''}✓ ${t.total - t.echecs}`)
   const haut = s => `<b>${nom(s)}</b><span class="dim"> · </span>${etat(s.tests)}<span class="dim"> · ${sessionTxt(s)}</span>`
-  const hautTxt = s => `${nom(s)} · ${etatTxt(s.tests)} · ${sessionTxt(s)}`
   const fleche = s => (s.replie ? '▸' : '▾')
   const MASC = `<svg width="56" height="40" viewBox="0 0 14 10" shape-rendering="crispEdges" role="img" aria-label="Mascotte"><g fill="#D85A30"><rect x="2" y="1" width="10" height="6"/><rect x="0" y="3" width="2" height="2"/><rect x="12" y="3" width="2" height="2"/><rect x="3" y="7" width="1" height="2"/><rect x="5" y="7" width="1" height="2"/><rect x="8" y="7" width="1" height="2"/><rect x="10" y="7" width="1" height="2"/></g><g fill="#2C2C2A"><rect x="4" y="3" width="1" height="2"/><rect x="9" y="3" width="1" height="2"/></g></svg>`
 
   const carte = s => `<div class="carte">${MASC}<span class="fleche">${fleche(s)}</span><div class="col"><div class="haut">${haut(s)}</div>${s.replie ? '' :
     `<div class="barres">${s.vals.map(v => `<div><div>${etiquette(v)}</div><div class="jauge" style="width:${texte(v).length}ch"><i style="width:${Math.min(v[1], 100)}%;background:${HEX[coul(v[1])]}"></i></div></div>`).join('')}</div>`}</div></div>`
 
-  // Terminal : la flèche dans sa bordure (3 lignes), 2 + 1 cases (columnGap, marginLeft), barres en ━ réparties comme space-between.
+  // Terminal : la flèche dans sa bordure (3 lignes), 2 + 1 cases (columnGap, marginLeft), barres en ━ séparées de 3 cases.
   function terminal(s) {
     const cadre = ['<span class="dim">╭───╮</span>', `<span class="dim">│</span> ${fleche(s)} <span class="dim">│</span>`, '<span class="dim">╰───╯</span>']
     const g = '   '
     if (s.replie || !s.vals.length) return [cadre[0], cadre[1] + g + haut(s), cadre[2]].join('\n')
-    const larg = s.vals.map(v => texte(v).length), somme = larg.reduce((a, b) => a + b), n = s.vals.length - 1
-    const reste = Math.max(hautTxt(s).length, somme + 3 * n) - somme
-    const ecarts = [...Array(n)].map((_, i) => Math.floor(reste / n) + (i < reste % n ? 1 : 0))
+    const larg = s.vals.map(v => texte(v).length), n = s.vals.length - 1
     let l2 = '', l3 = ''
     s.vals.forEach((v, i) => {
       const k = Math.round((Math.min(v[1], 100) / 100) * larg[i])
       l2 += etiquette(v)
       l3 += `<span class="${coul(v[1])}">${'━'.repeat(k)}</span><span class="dim">${'━'.repeat(larg[i] - k)}</span>`
-      if (i < n) { l2 += ' '.repeat(ecarts[i]); l3 += ' '.repeat(ecarts[i]) }
+      if (i < n) { l2 += g; l3 += g }
     })
     return [cadre[0] + g + haut(s), cadre[1] + g + l2, cadre[2] + g + l3].join('\n')
   }
