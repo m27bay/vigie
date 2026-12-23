@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement, RenderInput, SessionUsage } from 'claude-code'
 
-import type { Mesure, Tests } from '../types'
+import type { Mesure, Resume } from '../types'
 
 // Clé « usage » : les anciennes clés gardaient un autre format.
 const mesure = atom({ plugin: 'vigie', key: 'usage' } as const, null)
@@ -42,7 +42,7 @@ const mesurer = async ($: EngineInterface) => lire(await $.session.usage({ break
 const compte = (s: string, mot: string) => Number(new RegExp(`(\\d+) ${mot}`).exec(s)?.[1] ?? 0)
 
 // Résumés reconnus : unittest, dotnet test (anglais ou français, un résumé par projet), pytest, jest, vitest, cargo test.
-export const lireTests = (brut: string): Tests | null => {
+export const lireTests = (brut: string): Resume | null => {
   const sortie = brut.replace(/\x1b\[[0-9;]*m/g, '')
 
   // unittest : « Ran 123 tests in 1.2s » puis « OK » ou « FAILED (failures=1, errors=2) ».
@@ -88,12 +88,61 @@ export const lireTests = (brut: string): Tests | null => {
 // Commandes qui lancent des tests (le résumé est ensuite lu dans la sortie).
 const COMMANDE_TESTS = /\b(unittest|dotnet\s+test|pytest|jest|vitest|mocha|cargo\s+(?:test|nextest)|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test)\b/
 
+// Le dépôt (le principal pour un worktree), sinon la racine de la session.
+const projetEnCours = async ($: EngineInterface) =>
+  (await $.session.repo().catch(() => null))?.root ?? (await $.session.root())
+
+// Chemin absolu comparable : « C:\\x », « C:/x » et « /c/x » (Git Bash) se valent. null si le shell doit le calculer.
+const absolu = (base: string, brut: string): string | null => {
+  const p = brut.replace(/["']/g, '')
+  if (/^(\$|`|~([\\/]|$)|-$)/.test(p)) return null
+  const barres = (s: string) => s.replace(/\\/g, '/').replace(/^\/([a-z])(?=\/|$)/i, '$1:')
+  const chemin = barres(p)
+  const parts: string[] = []
+  for (const x of (/^([a-z]:|\/)/i.test(chemin) ? chemin : `${barres(base)}/${chemin}`).split('/')) {
+    if (x === '..') parts.pop()
+    else if (x && x !== '.') parts.push(x)
+  }
+  const r = parts.join('/')
+  return /^[a-z]:/i.test(r) ? r.toLowerCase() : r
+}
+
+// Les tests visent-ils une des racines ? On suit les `cd` de la commande, puis on regarde les chemins donnés au lanceur.
+// ponytail: découpe sans vrai analyseur de shell ; un chemin en $VAR ou ~ est inconnu, donc ignoré.
+const dansLeProjet = (commande: string, depart: string, racines: string[]) => {
+  const dedans = (p: string | null) =>
+    p !== null && racines.some(r => `${p}/`.startsWith(`${absolu(r, '')}/`))
+  let dossier: string | null = absolu(depart, '')
+  for (const morceau of commande.split(/[;&|\n]+/)) {
+    const cd = /^[\s({]*(?:cd|pushd|sl|Set-Location|Push-Location)\s+(?:(?:--|\/d|-(?:Literal)?Path)\s+)?("[^"]*"|'[^']*'|[^\s)]+)/i.exec(morceau)
+    if (cd) {
+      dossier = absolu(dossier ?? '', cd[1] ?? '')
+      continue
+    }
+    const lanceur = COMMANDE_TESTS.exec(morceau)
+    if (!lanceur) continue
+    if (!dedans(dossier)) return false
+    const args = morceau
+      .slice(lanceur.index + lanceur[0].length)
+      .replace(/\d?>+\s*("[^"]*"|\S+)/g, '') // redirections
+      .replace(/\s(-o|--output|--results-directory|--basetemp|--target-dir)\s+("[^"]*"|'[^']*'|\S+)/g, '') // sorties
+      .replace(/--(?:rootdir|root|project|manifest-path)=/g, '')
+      .match(/(?:"[^"]*"|'[^']*'|[^\s"')])+/g) ?? []
+    // « -q » et « /p:Configuration=Release » sont des options.
+    if (args.some(a => !/^(-|\/\w+(:|$))/.test(a) && !dedans(absolu(dossier ?? '', a)))) return false
+  }
+  return true
+}
+
 // Le résultat arrive typé `unknown` : on ne lit que stdout / stderr s'ils sont là.
-const noterTests = async ($: EngineInterface, commande: string, sortie: unknown) => {
+const noterTests = async ($: EngineInterface, commande: string, depart: string, sortie: unknown) => {
   if (!COMMANDE_TESTS.test(commande) || typeof sortie !== 'object' || sortie === null) return
+  const projet = await projetEnCours($)
+  // La racine de la session en plus : un worktree peut être hors du dépôt principal.
+  if (!dansLeProjet(commande, depart, [projet, await $.session.root()])) return
   const { stdout = '', stderr = '' } = sortie as { stdout?: string; stderr?: string }
   const t = lireTests(`${stdout}\n${stderr}`)
-  if (t) await update($, tests, () => t)
+  if (t) await update($, tests, () => ({ ...t, projet }))
 }
 
 // Largeur démesurée et étirable : le Svg sans `width` prend celle du balisage jusqu'à la Box qui le tient, soit la longueur du texte.
@@ -150,13 +199,15 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    const depart = await $.session.cwd() // avant : la commande peut déplacer le shell
     const r = await next(e)
-    await noterTests($, e.command, r.result).catch(() => {})
+    await noterTests($, e.command, depart, r.result).catch(() => {})
     return r
   })
   on('tool.call', { tool: 'PowerShell' }, async ($, e, next) => {
+    const depart = await $.session.cwd() // avant : la commande peut déplacer le shell
     const r = await next(e)
-    await noterTests($, e.command, r.result).catch(() => {})
+    await noterTests($, e.command, depart, r.result).catch(() => {})
     return r
   })
 
@@ -180,7 +231,9 @@ const dessiner = async ($: EngineInterface, e: Bande, next: (e: Bande) => Promis
     // Après un /clear, $.state repart vide et session.start ne revient pas : on relit l'usage.
     const m = (await read($, mesure)) ?? (await mesurer($))
 
-    const t = await read($, tests)
+    // Après un /cd, les tests du projet quitté ne sont plus montrés.
+    const lus = await read($, tests)
+    const t = lus && lus.projet === (await projetEnCours($)) ? lus : null
     const estReplie = await read($, replie)
     const els = $.ui.resolve(e)
     const { Box, Text, Button } = els

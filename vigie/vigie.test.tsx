@@ -16,12 +16,16 @@ const USAGE = {
   promptCache: { isWarm: true, expiresAt: 4 * 60_000 },
 }
 
+const depot = { racine: 'C:\\repos\\mon-projet' }
+
 const demarrer = async ($: any, on: any, stderr?: string, commande = 'python -m unittest') => {
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
   on('session.usage', () => ({ value: USAGE }))
   const horloge = mock.clock(on)
   on('tool.call', () => ({ result: { stdout: '', stderr: stderr ?? '', interrupted: false } }))
   on('session.cwd', () => ({ value: 'C:\\repos\\mon-projet' }))
+  on('session.root', () => ({ value: 'C:\\repos\\mon-projet' }))
+  on('session.repo', () => ({ value: { root: depot.racine, remote: null, internal: false, name: null } }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   if (stderr !== undefined) await $.tool.call({ tool: 'Bash', command: commande })
   return horloge
@@ -73,6 +77,42 @@ for (const [nom, commande, sortie, attendu] of AUTRES) {
     await ui.unmount()
   })
 }
+
+const LANCEMENTS: [string, boolean][] = [
+  ['cd "C:/repos/mon-projet/src" && dotnet test A/A.csproj 2>&1 | tail -5', true],
+  ['cd /c/Repos/mon-projet && pytest -q tests > /tmp/sortie.txt', true],
+  ['dotnet test C:\\repos\\mon-projet\\A.sln /p:Configuration=Release --results-directory C:/tmp/r', true],
+  ['cd ../autre && cd ../mon-projet && npm test', true],
+  ['cd "C:/repos/autre/src" && dotnet test', false],
+  ['cd C:/repos/mon-projet-2 && pytest', false],
+  ['Set-Location -Path C:\\repos\\autre; dotnet test', false],
+  ['cd ../autre\npytest', false],
+  ['pytest -q /c/repos/autre/tests', false],
+  ['dotnet test "C:\\repos\\autre\\A B.sln"', false],
+  ['cargo test --manifest-path=../autre/Cargo.toml', false],
+  ['cd ~/autre && pytest', false],
+]
+for (const [commande, compte] of LANCEMENTS) {
+  test(`${compte ? 'tests du projet' : "tests d'un autre projet ignorés"} : ${commande}`, async ($, on) => {
+    await demarrer($, on, 'Ran 7 tests in 1s\n\nOK', commande)
+    const ui = await $.ui.mount({ ...BANDE, surface: 'desktop' })
+    expect(await ui.find({ type: 'Text', text: compte ? '✓ 7' : 'tests pas lancés' })).toBeTruthy()
+    await ui.unmount()
+  })
+}
+
+test('changer de projet masque les tests du précédent', async ($, on) => {
+  await demarrer($, on, 'Ran 7 tests in 1s\n\nOK')
+  const avant = depot.racine
+  depot.racine = 'C:\\repos\\autre'
+  try {
+    const ui = await $.ui.mount({ ...BANDE, surface: 'desktop' })
+    expect(await ui.find({ type: 'Text', text: 'tests pas lancés' })).toBeTruthy()
+    await ui.unmount()
+  } finally {
+    depot.racine = avant
+  }
+})
 
 test('le cache passé son expiration est froid', async ($, on) => {
   const horloge = await demarrer($, on)

@@ -11,7 +11,8 @@ export type Mesure = {
   cache: number | null // expiration du cache de prompt, ms epoch ; null s'il est froid
 }
 
-export type Tests = { total: number; echecs: number }
+export type Resume = { total: number; echecs: number }
+export type Tests = Resume & { projet: string } // projet : racine où ils ont été lancés
 
 declare module 'claude-code' {
   interface PluginState {
