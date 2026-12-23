@@ -25,7 +25,7 @@ Une bande affichée au-dessus du prompt, sur le terminal, le bureau, VS Code et 
 - **Autocompact** : part du seuil d'auto-compaction atteinte (100 % = la compaction se lance). Le seuil est relu toutes les 30 s, par une estimation locale qui n'envoie aucune requête. Masqué si l'auto-compaction est coupée.
 - **Quota 5 heures** et **quota hebdomadaire** : pourcentage consommé et temps avant la remise à zéro (`↻2h05`).
 - **Session** : durée depuis le début de la session (`session 1h12`), et temps restant avant que le cache de prompt expire (`cache froid` une fois expiré).
-- **Tests** : résultat de la dernière commande de tests lancée (`tests ✓ 128`, ou `tests ✗ 1 ✓ 127` : échecs puis réussites).
+- **Tests** : résultat de la dernière commande de tests lancée (`tests ✓ 128`, ou `tests ✗ 1 ✓ 127` : échecs puis réussites). Seuls les tests du projet en cours comptent : ceux lancés dans un autre dossier (`cd ../autre && pytest`) sont ignorés.
 
 Les pourcentages passent du vert (< 70 %) à l'orange (70-90 %) puis au rouge (> 90 %). Sur les surfaces graphiques, chaque valeur a une barre de progression et la bande a une mascotte ; dans le terminal, la barre est tracée en caractères. Le bouton ▾ / ▸ replie le détail.
 
